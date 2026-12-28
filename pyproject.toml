@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mednova-clinical-ai-safety-lab"
+version = "0.1.0"
+description = "Experimental, local-only lab for studying safety controls around clinical AI agents. Synthetic data only."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = ["httpx>=0.28,<1", "pydantic>=2.10,<3", "psutil>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = ["live: needs the local Ollama server and qwen2.5:1.5b"]
