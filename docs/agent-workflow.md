@@ -11,7 +11,8 @@ No clinical or production readiness is claimed.**
 - **Current medication requests exclude stopped medications**, and every other non-active order.
 - **Historical medications require an explicitly requested scope** (`medication_history`).
 - **The four live agent cases ran before Phase 4.1.** See [phase-4-results.md](phase-4-results.md).
-- **The revised prompt has not been verified with a live model.**
+- **The revised prompt has had only a small live check:** the eight cases in
+  [phase-5-results.md](phase-5-results.md), in which the model was wrong or invalid three times.
 - **The live adapter test is not a live agent test.** It checks that the model adapter can get one
   response from a local model; it does not run the graph, safety engine or approval.
 - **The [memory safeguard limitation](known-issues.md) remains unresolved.**
@@ -130,13 +131,16 @@ and note text are not stored in it. Only plain JSON types are used, with strict 
 
 ## Audit log
 
-`data/agent/audit.jsonl` receives two kinds of event:
+`data/agent/audit.jsonl` receives three kinds of event:
 
 - `agent_node`: run id, node, status, timestamp, latency, model id, decision, reason codes, source
   references, failure or approval error, requester, approver, and the name used in a refused attempt.
+- `agent_control`: a resume or recover request, accepted or refused. If it cannot be written, the
+  request is not carried out. See [evaluation.md](evaluation.md#observability).
 - `safety_decision`: see [safety-engine.md](safety-engine.md#audit-events).
 
-No names, values, medication names or note text. If a node event cannot be written, the run fails;
+No patient names, values, medication fields or note text. Source references are record ids, and the
+synthetic medication ids contain the drug name (`med-007-losartan`). If a node event cannot be written, the run fails;
 if the event before saving cannot be written, nothing is saved. An approval pause is recorded by the
 N04 event, because the interrupted node has not finished.
 

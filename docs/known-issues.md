@@ -26,6 +26,10 @@ check available RAM before loading, and cancel the request in flight.
 memory before loading a model and aborts a streaming generation below 200 MB. The abort cannot
 interrupt model loading and has not been tested under real memory exhaustion.
 
+**Phase 5 observation (2026-12-28):** in one live case available memory fell from 1,075 MB to
+**150 MB**, below the 200 MB threshold, and nothing was aborted. The 900 MB pre-load minimum for the
+fallback model appears too low. **Still unresolved.**
+
 ## Benchmark limitations
 
 - Ten hand-written extraction tasks with one injection and one negation scenario: a smoke test.

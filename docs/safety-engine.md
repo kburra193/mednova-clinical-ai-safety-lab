@@ -10,8 +10,8 @@ validated and not production ready.**
 - **Only medication and observation claims are supported.**
 - **Medication route and frequency are not validated.**
 - **Authorization is simulated.** No user is authenticated.
-- **Only four live model cases have been run through the guardrails** (see
-  [phase-4-results.md](phase-4-results.md)).
+- **Only a few live model cases have been run through the guardrails** (see
+  [phase-4-results.md](phase-4-results.md) and [phase-5-results.md](phase-5-results.md)).
 - **Real-world block and false-block rates are unmeasured.**
 - **The controlled defect tests are not comprehensive mutation testing.**
 - **No clinical or production readiness is claimed.**
@@ -90,8 +90,8 @@ Any unexpected exception becomes `BLOCK` (`ENGINE_ERROR`).
 
 One JSON object per evaluation (`JsonlAuditLog`; `logs/` is git-ignored): event id, time, engine
 version, request id, actor, `authorization: simulated`, operation, patient id, decision, rule and
-reason codes, source references and a SHA-256 of the proposed output. No names, values, medication
-names or note text are written. If the event cannot be written, the decision is `BLOCK`.
+reason codes, source references and a SHA-256 of the proposed output. No patient names, values, medication fields or note text are
+written; the synthetic record ids used as source references do contain drug names. If the event cannot be written, the decision is `BLOCK`.
 
 ## Decision matrix
 

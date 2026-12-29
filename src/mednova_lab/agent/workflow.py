@@ -175,6 +175,11 @@ class Workflow:
                 log.error("%s failed: %s", name, type(exc).__name__)
                 update = _fail("internal_error")
             merged = {**state, **update}
+            details = {}
+            if name == "n03_generate" and (used := update.get("model")):
+                details = {"model_reason": used.get("reason"), "model_digest": used.get("digest"),
+                           "model_latency_s": used.get("latency_s"), "prompt_tokens": used.get("prompt_tokens"),
+                           "output_tokens": used.get("output_tokens"), "truncated": used.get("truncated")}
             try:
                 self._event(
                     merged, name, merged.get("outcome") or "ok", time.perf_counter() - started,
@@ -183,7 +188,8 @@ class Workflow:
                     approval_error=merged.get("approval_error"),
                     requester=merged.get("actor"), attempted_by=merged.get("attempted_by"),
                     approver=(merged.get("approval") or {}).get("approver"),
-                    codes=[f["code"] for f in merged.get("findings", [])], sources=merged.get("sources", []))
+                    codes=[f["code"] for f in merged.get("findings", [])], sources=merged.get("sources", []),
+                    **details)
             except Exception as exc:
                 log.error("Audit write failed: %s", type(exc).__name__)
                 if update.get("outcome") != "COMPLETED":  # a saved result stays reported as saved
@@ -304,7 +310,8 @@ class Workflow:
             raise StepFailed("model_aborted_low_memory") from None
         except ModelError:
             raise StepFailed("model_error") from None
-        used["latency_s"] = round(result.latency_s, 2)
+        used |= {"latency_s": round(result.latency_s, 2), "prompt_tokens": result.prompt_tokens,
+                 "output_tokens": result.output_tokens, "truncated": result.truncated}
         return {"route": "n04_guard", "model": used, "raw_output": result.text}
 
     def _guard(self, state: AgentState) -> dict:  # N04
@@ -435,6 +442,17 @@ class Workflow:
             view["pending"] = next(t.interrupts[0].value for t in snapshot.tasks if t.interrupts)
         return view
 
+    def _control(self, run_id: str, action: str, accepted: bool, status: str,
+                 attempted_by: str | None = None) -> None:
+        """Audit a resume or recovery request, including refused ones. Unlogged means not done."""
+        try:
+            self.audit.write({"event": "agent_control", "run_id": run_id, "action": action,
+                              "accepted": accepted, "status_before": status, "attempted_by": attempted_by,
+                              "timestamp": self.clock().isoformat()})
+        except Exception as exc:
+            log.error("Audit write failed: %s", type(exc).__name__)
+            raise RunError("audit unavailable; nothing was changed") from None
+
     def start(self, task: AgentTask, actor: str) -> dict:
         run_id = uuid.uuid4().hex
         data = asdict(task) | {"observations": list(task.observations)}
@@ -446,6 +464,8 @@ class Workflow:
     def resume(self, run_id: str, *, digest: str, approve: bool, approver: str,
                claimed_run_id: str | None = None) -> dict:
         status = self.view(run_id)["status"]
+        who = approver if isinstance(approver, str) and _SAFE_ID.fullmatch(approver) else None
+        self._control(run_id, "approve" if approve else "reject", status == "PENDING_APPROVAL", status, who)
         if status != "PENDING_APPROVAL":
             raise RunError(f"run is not waiting for approval (status {status})")
         answer = {"run_id": claimed_run_id or run_id, "digest": digest, "approve": approve,
@@ -455,7 +475,9 @@ class Workflow:
 
     def recover(self, run_id: str) -> dict:
         """Continue a run whose process stopped between checkpoints."""
-        if self.view(run_id)["status"] != "INTERRUPTED":
+        status = self.view(run_id)["status"]
+        self._control(run_id, "recover", status == "INTERRUPTED", status)
+        if status != "INTERRUPTED":
             raise RunError("run does not need recovery")
         self.graph.invoke(None, self._config(run_id), durability="sync")
         return self.view(run_id)

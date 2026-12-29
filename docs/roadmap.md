@@ -10,6 +10,6 @@ Each phase starts only after the previous one is reviewed and approved.
 | 2 | Synthetic patients and mock FHIR API | Done: R4 schema and rule validation, API tests (see `fhir-api.md`) |
 | 3 | Guardrails | Done (experimental): see `safety-engine.md` |
 | 4 | LangGraph agent and human approval | Done (experimental): see `agent-workflow.md` and `phase-4-results.md` |
-| 5 | Agent evaluation | Task success, unsafe actions blocked, false blocks, adversarial cases, latency |
-| 6 | FastAPI and React UI | Local end-to-end demo |
+| 5 | Agent evaluation | Done (experimental): see `evaluation.md` and `phase-5-results.md` |
+| 6 | FastAPI and React UI | Local end-to-end demo; scripted mode by default, live inference explicitly enabled |
 | 7 | Interview package | Decision records, limitations, demo script |

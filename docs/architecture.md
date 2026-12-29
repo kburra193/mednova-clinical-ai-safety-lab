@@ -1,7 +1,7 @@
 # Architecture
 
-The model adapter, benchmark, mock FHIR API, safety engine and agent workflow exist today. The UI
-and backend API are planned.
+The model adapter, benchmark, mock FHIR API, safety engine, agent workflow and evaluation harness
+exist today. The UI and backend API are planned.
 
 ```mermaid
 flowchart TD
@@ -24,6 +24,7 @@ flowchart TD
 | Mock FHIR API and synthetic data (`src/mednova_lab/fhir/`, `synthetic/`) | Built, see [fhir-api.md](fhir-api.md) |
 | Deterministic safety engine and audit events (`src/mednova_lab/safety/`) | Built; see [safety-engine.md](safety-engine.md) |
 | LangGraph workflow, approval, checkpoints (`src/mednova_lab/agent/`) | Built; see [agent-workflow.md](agent-workflow.md) |
+| Evaluation harness and local traces (`src/mednova_lab/evaluation/`, `evals/`) | Built; see [evaluation.md](evaluation.md) |
 | Backend API, UI | Planned |
 
 ## Decisions
