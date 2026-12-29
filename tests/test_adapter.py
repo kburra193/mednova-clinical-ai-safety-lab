@@ -30,7 +30,7 @@ def fake_server(show: dict, seen: list[str]) -> httpx.MockTransport:
     "http://192.168.1.20:11434",
     "http://0.0.0.0:11434",
     "http://127.0.0.1.example.com",
-    "http://127.0.0.1@example.com",  # secret-scan: allow (deceptive URL under test)
+    "http://127.0.0.1@example.com",
 ])
 def test_non_loopback_urls_are_refused(url):
     with pytest.raises(NonLocalInferenceError):

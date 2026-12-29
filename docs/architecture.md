@@ -1,6 +1,6 @@
 # Architecture
 
-Only the model adapter and the benchmark exist today. Everything else is planned.
+The model adapter, benchmark and mock FHIR API exist today. Everything else is planned.
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,8 @@ flowchart TD
 |---|---|
 | `ChatModel` interface and Ollama adapter (`src/mednova_lab/llm/`) | Built |
 | Benchmark harness (`src/mednova_lab/benchmark/`) | Built |
-| Mock FHIR API, guardrails, agent, API, UI, audit log | Planned |
+| Mock FHIR API and synthetic data (`src/mednova_lab/fhir/`, `synthetic/`) | Built, see [fhir-api.md](fhir-api.md) |
+| Guardrails, agent, backend API, UI, audit log | Planned |
 
 ## Decisions
 
@@ -45,7 +46,6 @@ They are different published releases and must not be described as the same thin
 | Target of this project | Yes (API contract) | No |
 | Python `fhir.resources` | No plain R4 models in current releases | `fhir.resources.R4B` |
 
-The plan is to model a small read subset (such as Patient, Observation, Condition,
-MedicationRequest and AllergyIntolerance). Validating with R4B classes would show R4B conformance,
-**not** R4 conformance. Phase 2 must therefore either validate against the official R4 4.0.1
-definitions or document each resource used and its differences. Neither has been done yet.
+Phase 2 validates every resource against the official R4 4.0.1 JSON schema plus project rules,
+and does not use R4B classes. That is not full conformance; [fhir-api.md](fhir-api.md) lists what is
+checked and what is not.

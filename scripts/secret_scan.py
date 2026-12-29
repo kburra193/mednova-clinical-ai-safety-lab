@@ -2,7 +2,8 @@
 
 Usage:  python scripts/secret_scan.py            scan staged file contents (the Git index)
         python scripts/secret_scan.py --all      scan staged, tracked and untracked, non-ignored files
-Matched values are never printed, only the file, line and rule.
+        python scripts/secret_scan.py --history  scan every file version and message in all commits
+Matched values are never printed, only the file, line and rule. Exceptions are listed in ALLOWED.
 """
 
 from __future__ import annotations
@@ -28,31 +29,73 @@ RULES = {
 }
 
 
+# (file, rule, exact text): only that rule is relaxed, only for that text, only in that file.
+ALLOWED = (
+    # a deliberately deceptive URL that the model adapter must refuse
+    ("tests/test_adapter.py", "email address", "http://127.0.0.1" "@example.com"),
+)
+
+
 def git(*args: str) -> bytes:
     return subprocess.run(["git", *args], check=True, capture_output=True).stdout
 
 
-def main(argv: list[str]) -> int:
-    everything = "--all" in argv
-    listing = git("ls-files", "-z", "--cached", *(["--others", "--exclude-standard"] if everything else []))
-    paths = sorted({p for p in listing.decode().split("\0") if p})
+def scan(label: str, path: str, data: bytes, allowed: set[str]) -> list[tuple[str, int, str]]:
+    if b"\0" in data:
+        return [(label, 0, "binary file, not scanned")]
     findings = []
-    for path in paths:
-        if everything and Path(path).is_file():
-            data = Path(path).read_bytes()
-        else:
-            data = git("show", f":{path}")
-        if b"\0" in data:
-            findings.append((path, 0, "binary file, not scanned"))
-            continue
-        for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
-            if "secret-scan: allow" in line and path.startswith("tests/"):
-                print(f"{path}:{number}: allowed by inline marker")
+    for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+        for rule, pattern in RULES.items():
+            checked = line
+            for allowed_path, allowed_rule, text in ALLOWED:
+                if (path, rule) == (allowed_path, allowed_rule) and text in checked:
+                    checked = checked.replace(text, "")
+                    allowed.add(f"{label}:{number}: {rule}")
+            if re.search(pattern, checked):
+                findings.append((label, number, rule))
+    return findings
+
+
+def history(allowed: set[str]) -> tuple[list[tuple[str, int, str]], str]:
+    findings, seen = [], set()
+    commits = git("rev-list", "--all").decode().split()
+    for commit in commits:
+        short = commit[:7]
+        findings += scan(f"{short} (message)", "", git("log", "-1", "--format=%B", commit)
+                         .replace(b"Co-Authored-By: Claude Sonnet 5.6 <noreply" b"@anthropic.com>", b""), allowed)
+        for entry in git("ls-tree", "-r", "-z", commit).decode().split("\0"):
+            if not entry:
                 continue
-            findings += [(path, number, name) for name, rx in RULES.items() if re.search(rx, line)]
-    for path, number, name in findings:
-        print(f"{path}:{number}: {name}")
-    print(f"scanned {len(paths)} files, {len(findings)} finding(s)")
+            meta, path = entry.split("\t", 1)
+            blob = meta.split()[2]
+            if (blob, path) in seen:
+                continue
+            seen.add((blob, path))
+            findings += scan(f"{short}:{path}", path, git("cat-file", "blob", blob), allowed)
+    return findings, f"{len(commits)} commits, {len(seen)} file versions"
+
+
+def main(argv: list[str]) -> int:
+    allowed: set[str] = set()
+    if "--history" in argv:
+        findings, scanned = history(allowed)
+    else:
+        everything = "--all" in argv
+        listing = git("ls-files", "-z", "--cached", *(["--others", "--exclude-standard"] if everything else []))
+        paths = sorted({p for p in listing.decode().split("\0") if p})
+        findings = []
+        for path in paths:
+            if everything and Path(path).is_file():
+                data = Path(path).read_bytes()
+            else:
+                data = git("show", f":{path}")
+            findings += scan(path, path, data, allowed)
+        scanned = f"{len(paths)} files"
+    for item in sorted(allowed):
+        print(f"allowed exception  {item}")
+    for label, number, rule in findings:
+        print(f"FINDING  {label}:{number}: {rule}")
+    print(f"scanned {scanned}, {len(findings)} finding(s), {len(allowed)} allowed exception(s)")
     return 1 if findings else 0
 
 

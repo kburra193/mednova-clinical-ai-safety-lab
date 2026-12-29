@@ -45,3 +45,6 @@ logs/
 
 # frontend
 node_modules/
+
+# downloaded schema and generated data (rebuild with the scripts)
+data/

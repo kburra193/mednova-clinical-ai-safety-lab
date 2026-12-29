@@ -25,7 +25,8 @@
   connections held by Ollama processes, but it samples periodically and cannot see contents, so it
   is supporting evidence, not proof.
 - The Ollama desktop app contacts `ollama.com` on its own, for example to check for updates.
-- The mock services have no authentication yet. They must bind to 127.0.0.1 only.
+- The mock FHIR API has no authentication. It binds to 127.0.0.1 only, refuses other Host headers,
+  has only GET routes and opens its database read-only. Any local process or user can read it.
 
 ## Threats to cover in later phases
 

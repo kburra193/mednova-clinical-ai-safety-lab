@@ -3,14 +3,28 @@
 An experimental portfolio project on the safety controls around clinical AI agents, run entirely on
 one laptop with synthetic data.
 
-> **Not for clinical use.** It is not a medical device, makes no clinical decisions and is not
+> **Not for clinical use.** It is an experimental platform built on synthetic data. It is not a
+> medical device, makes no clinical decisions, and has not been clinically validated or made
 > production ready.
+
+## Limitations
+
+- **Synthetic data only.** Every patient is fictional. Values are not clinically realistic.
+- **The FHIR API is read-only and local.** It listens on `127.0.0.1` only.
+- **No authentication or authorisation is implemented yet.** Any local process or user can read it.
+- **No claim of full FHIR R4 compliance.** It is a small subset, checked against the official 4.0.1
+  JSON schema plus project rules. **The official HL7 validator has not been run.**
+- **LOINC codes were entered by hand and have not been independently verified.**
+- **Medication and condition code systems are artificial**, not RxNorm or SNOMED CT.
+- **A memory safeguard is known to have failed:** the benchmark's automatic stop did not act when
+  free RAM fell to 3 MB. It is not fixed. See [known issues](docs/known-issues.md).
 
 ## Status
 
 Phase 1B: three local models compared on a ten-task benchmark. Main development model:
 `qwen3.5:2b-q4_K_M` with thinking off.
-No clinical workflow, FHIR API, agent or UI exists yet.
+Phase 2: a synthetic hospital behind a read-only mock FHIR R4 API.
+No clinical workflow, agent or UI exists yet.
 
 ## Documentation
 
@@ -21,6 +35,7 @@ No clinical workflow, FHIR API, agent or UI exists yet.
 - [Security and privacy](docs/security-privacy.md)
 - [Roadmap](docs/roadmap.md)
 - [Attribution](docs/attribution.md)
+- [Mock FHIR API: supported and unsupported](docs/fhir-api.md)
 - [Phase 1A results](docs/phase-1a-results.md)
 - [Phase 1B model comparison](docs/phase-1b-results.md)
 - [Model terms review](docs/model-terms.md)
@@ -35,6 +50,8 @@ py -3.12 -m venv .venv
 . .\scripts\env.ps1   # caches and temp files on D:
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock
 .\.venv\Scripts\python.exe -m pip install --no-deps -e .
+.\.venv\Scripts\python.exe scripts\fetch_fhir_schema.py       # needed by the tests
+.\.venv\Scripts\python.exe -m mednova_lab.synthetic.build
 ```
 
 ## Verify
