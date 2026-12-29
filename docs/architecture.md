@@ -1,6 +1,6 @@
 # Architecture
 
-The model adapter, benchmark and mock FHIR API exist today. Everything else is planned.
+The model adapter, benchmark, mock FHIR API and safety engine exist today. Everything else is planned.
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,8 @@ flowchart TD
 | `ChatModel` interface and Ollama adapter (`src/mednova_lab/llm/`) | Built |
 | Benchmark harness (`src/mednova_lab/benchmark/`) | Built |
 | Mock FHIR API and synthetic data (`src/mednova_lab/fhir/`, `synthetic/`) | Built, see [fhir-api.md](fhir-api.md) |
-| Guardrails, agent, backend API, UI, audit log | Planned |
+| Deterministic safety engine and audit events (`src/mednova_lab/safety/`) | Built, not yet wired to any agent; see [safety-engine.md](safety-engine.md) |
+| Agent, backend API, UI | Planned |
 
 ## Decisions
 

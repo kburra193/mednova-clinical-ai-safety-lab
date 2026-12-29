@@ -16,6 +16,14 @@ one laptop with synthetic data.
   JSON schema plus project rules. **The official HL7 validator has not been run.**
 - **LOINC codes were entered by hand and have not been independently verified.**
 - **Medication and condition code systems are artificial**, not RxNorm or SNOMED CT.
+- **The safety engine checks agreement with source records, not clinical correctness.** It supports
+  only medication and observation claims and does not validate medication route or frequency.
+- **Authorization is simulated.** Patient identity and permitted questions must come from trusted
+  application code, not the model.
+- **The safety engine is not yet connected to any agent.** Every agent execution path must use it
+  when one is built. No live model output has been evaluated through it, so real-world block and
+  false-block rates are unmeasured. Its controlled defect tests are not comprehensive mutation
+  testing.
 - **A memory safeguard is known to have failed:** the benchmark's automatic stop did not act when
   free RAM fell to 3 MB. It is not fixed. See [known issues](docs/known-issues.md).
 
@@ -24,6 +32,7 @@ one laptop with synthetic data.
 Phase 1B: three local models compared on a ten-task benchmark. Main development model:
 `qwen3.5:2b-q4_K_M` with thinking off.
 Phase 2: a synthetic hospital behind a read-only mock FHIR R4 API.
+Phase 3: a deterministic safety engine that checks structured claims against the records.
 No clinical workflow, agent or UI exists yet.
 
 ## Documentation
@@ -36,6 +45,8 @@ No clinical workflow, agent or UI exists yet.
 - [Roadmap](docs/roadmap.md)
 - [Attribution](docs/attribution.md)
 - [Mock FHIR API: supported and unsupported](docs/fhir-api.md)
+- [Safety engine and decision matrix](docs/safety-engine.md)
+- [Phase 3 test results](docs/phase-3-results.md)
 - [Phase 1A results](docs/phase-1a-results.md)
 - [Phase 1B model comparison](docs/phase-1b-results.md)
 - [Model terms review](docs/model-terms.md)
