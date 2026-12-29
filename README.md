@@ -20,10 +20,16 @@ one laptop with synthetic data.
   only medication and observation claims and does not validate medication route or frequency.
 - **Authorization is simulated.** Patient identity and permitted questions must come from trusted
   application code, not the model.
-- **The safety engine is not yet connected to any agent.** Every agent execution path must use it
-  when one is built. No live model output has been evaluated through it, so real-world block and
+- **Only four live model cases have been run through the safety engine**, so real-world block and
   false-block rates are unmeasured. Its controlled defect tests are not comprehensive mutation
   testing.
+- **Separation of duties uses simulated identities, not authentication.** One person can impersonate
+  several simulated users.
+- **Current medication requests exclude stopped medications**; history needs an explicitly requested
+  scope.
+- **The four live agent cases ran before Phase 4.1**, and the revised prompt has not been verified
+  with a live model. The live adapter test is not a live agent test.
+- **Checkpoints, results and audit files are not encrypted or tamper-evident.**
 - **A memory safeguard is known to have failed:** the benchmark's automatic stop did not act when
   free RAM fell to 3 MB. It is not fixed. See [known issues](docs/known-issues.md).
 
@@ -33,7 +39,8 @@ Phase 1B: three local models compared on a ten-task benchmark. Main development 
 `qwen3.5:2b-q4_K_M` with thinking off.
 Phase 2: a synthetic hospital behind a read-only mock FHIR R4 API.
 Phase 3: a deterministic safety engine that checks structured claims against the records.
-No clinical workflow, agent or UI exists yet.
+Phase 4: a LangGraph workflow with human approval connects the local model, FHIR API and safety
+engine (command line only). No UI exists yet.
 
 ## Documentation
 
@@ -47,6 +54,8 @@ No clinical workflow, agent or UI exists yet.
 - [Mock FHIR API: supported and unsupported](docs/fhir-api.md)
 - [Safety engine and decision matrix](docs/safety-engine.md)
 - [Phase 3 test results](docs/phase-3-results.md)
+- [Agent workflow, approval, checkpoints and audit](docs/agent-workflow.md)
+- [Phase 4 results](docs/phase-4-results.md)
 - [Phase 1A results](docs/phase-1a-results.md)
 - [Phase 1B model comparison](docs/phase-1b-results.md)
 - [Model terms review](docs/model-terms.md)

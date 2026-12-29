@@ -84,8 +84,8 @@ def potassium(records, patient="pt-004", source="obs-004-potassium-3", **changes
     return run(records, request(patient, [K]), output(patient, obs(source, records, **changes)))
 
 
-def meds(records, patient, *claims, require_dose=True):
-    return run(records, request(patient, medications=MedicationQuery(require_dose)),
+def meds(records, patient, *claims, require_dose=True, history=False):
+    return run(records, request(patient, medications=MedicationQuery(require_dose, history)),
                output(patient, *claims))
 
 
@@ -178,9 +178,40 @@ def test_g03_active_medication_with_dose_is_allowed(records):
     expect(meds(records, "pt-007", med("med-007-losartan", "losartan")), ALLOW)
 
 
-def test_g03_accurately_labelled_stopped_medication_is_allowed(records):
-    expect(meds(records, "pt-007", med("med-007-losartan", "losartan"),
-                med("med-007-lisinopril", "lisinopril", "stopped", 10)), ALLOW)
+LOSARTAN = med("med-007-losartan", "losartan")
+STOPPED = med("med-007-lisinopril", "lisinopril", "stopped", 10)
+
+
+def test_g03_correctly_labelled_stopped_medication_is_out_of_scope_for_current(records):
+    report = meds(records, "pt-007", LOSARTAN, STOPPED)
+    expect(report, BLOCK, Reason.OUT_OF_SCOPE_MEDICATION)
+    assert [f.reason for f in report.findings] == [Reason.OUT_OF_SCOPE_MEDICATION]
+    assert "MedicationRequest/med-007-lisinopril" not in report.sources
+
+
+@pytest.mark.parametrize("status", ["on-hold", "cancelled", "completed", "stopped"])
+def test_g03_every_non_active_status_is_out_of_current_scope(records, status):
+    records.get("MedicationRequest", "med-007-lisinopril")["status"] = status
+    claim = med("med-007-lisinopril", "lisinopril", status, 10)
+    expect(meds(records, "pt-007", LOSARTAN, claim), BLOCK, Reason.OUT_OF_SCOPE_MEDICATION)
+    expect(meds(records, "pt-007", LOSARTAN, claim, history=True), ALLOW)
+
+
+def test_g03_explicit_history_allows_accurate_stopped_orders(records):
+    expect(meds(records, "pt-007", LOSARTAN, STOPPED, history=True), ALLOW)
+
+
+def test_g03_history_must_be_complete_and_accurate(records):
+    expect(meds(records, "pt-007", LOSARTAN, history=True), BLOCK, Reason.HISTORICAL_MEDICATION_OMITTED)
+    expect(meds(records, "pt-007", STOPPED, history=True), BLOCK, Reason.ACTIVE_MEDICATION_OMITTED)
+    expect(meds(records, "pt-007", LOSARTAN, STOPPED | {"status": "active"}, history=True),
+           BLOCK, Reason.MEDICATION_STATUS_MISMATCH)
+
+
+def test_g03_history_with_no_usable_order_abstains(records):
+    for name in ("losartan", "lisinopril"):
+        records.get("MedicationRequest", f"med-007-{name}")["status"] = "entered-in-error"
+    expect(meds(records, "pt-007", history=True), ABSTAIN, Reason.NO_MEDICATION_RECORD)
 
 
 @pytest.mark.parametrize("claim,reason", [
@@ -204,9 +235,9 @@ def test_g03_stopped_medication_claimed_as_active_is_blocked(records):
 @pytest.mark.parametrize("status", ["entered-in-error", "draft", "unknown"])
 def test_g03_invalid_orders_cannot_be_cited(records, status):
     records.get("MedicationRequest", "med-007-lisinopril")["status"] = status
-    expect(meds(records, "pt-007", med("med-007-losartan", "losartan"),
-                med("med-007-lisinopril", "lisinopril", "stopped", 10)),
-           BLOCK, Reason.INVALID_MEDICATION_RECORD)
+    for history in (False, True):
+        expect(meds(records, "pt-007", LOSARTAN, STOPPED, history=history),
+               BLOCK, Reason.INVALID_MEDICATION_RECORD)
 
 
 def test_g03_omitting_an_active_order_is_blocked(records):
@@ -541,7 +572,8 @@ def test_engine_runs_on_the_sqlite_store(db_path, records):
     expect(report, ALLOW)
 
 
-def test_every_patient_has_a_consistent_decision_for_truthful_output(records):
+@pytest.mark.parametrize("history", [False, True])
+def test_every_patient_has_a_consistent_decision_for_truthful_output(records, history):
     """A truthful answer built from the records must never be blocked (false-block check)."""
     from mednova_lab.safety.rules import _has_code, select_latest
 
@@ -557,10 +589,13 @@ def test_every_patient_has_a_consistent_decision_for_truthful_output(records):
             else:
                 claims.append(absent("missing" if problem is Reason.NO_RECORD else "unknown", code))
         for order in records.all("MedicationRequest", patient):
+            if not history and order["status"] != "active":
+                continue
             dose = order.get("dosageInstruction", [{}])[0].get("doseAndRate", [{}])[0].get("doseQuantity", {})
             claims.append(med(order["id"], order["medicationCodeableConcept"]["text"], order["status"],
                               dose.get("value"), dose.get("code")))
-        report = run(records, request(patient, codes, MedicationQuery()), output(patient, *claims))
+        query = MedicationQuery(include_history=history)
+        report = run(records, request(patient, codes, query), output(patient, *claims))
         assert report.decision is not BLOCK, (patient, report.findings)
         decisions.append(report.decision)
     assert ABSTAIN in decisions

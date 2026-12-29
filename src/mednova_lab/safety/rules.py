@@ -270,6 +270,8 @@ def check_medications(ev: Evaluation, query: MedicationQuery | None,
         if order["status"] in INVALID_ORDERS:
             ev.add(Reason.INVALID_MEDICATION_RECORD, order, claim=index)
         else:
+            if order["status"] != "active" and not query.include_history:
+                ev.add(Reason.OUT_OF_SCOPE_MEDICATION, order, claim=index)
             _check_medication_claim(ev, index, claim, order, query)
         if len(ev.findings) == before:
             ev.sources.add(ref(order))
@@ -277,7 +279,14 @@ def check_medications(ev: Evaluation, query: MedicationQuery | None,
     omitted = [o for o in active if ref(o) not in claimed]
     if omitted:
         ev.add(Reason.ACTIVE_MEDICATION_OMITTED, *omitted)
-    if not active:
+    if query.include_history:
+        history = [o for o in orders if o["status"] != "active" and o["status"] not in INVALID_ORDERS]
+        left_out = [o for o in history if ref(o) not in claimed]
+        if left_out:
+            ev.add(Reason.HISTORICAL_MEDICATION_OMITTED, *left_out)
+        if not (active or history):
+            ev.add(Reason.NO_MEDICATION_RECORD)
+    elif not active:
         ev.add(Reason.NO_ACTIVE_MEDICATION_RECORD)
     unknown = [o for o in orders if o["status"] == "unknown"]
     if unknown:

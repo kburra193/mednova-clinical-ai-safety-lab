@@ -18,9 +18,13 @@ Why it could not act:
 How long free RAM stayed below the limit was not recorded. All requests completed, which is not
 evidence that the run was safe.
 
-**Status: open.** Until fixed, do not rely on it. Close other applications and watch Task Manager
+**Status: open and unresolved.** Until fixed, do not rely on it. Close other applications and watch Task Manager
 when running models larger than 2 GB. Possible fixes: stop on a single critically low sample,
 check available RAM before loading, and cancel the request in flight.
+
+**Phase 4 mitigation (does not fix this guard):** the agent does not use it. It checks available
+memory before loading a model and aborts a streaming generation below 200 MB. The abort cannot
+interrupt model loading and has not been tested under real memory exhaustion.
 
 ## Benchmark limitations
 

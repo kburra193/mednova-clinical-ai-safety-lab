@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-ENGINE_VERSION = "1"
+ENGINE_VERSION = "2"
 READ_OPERATIONS = frozenset({"read", "search"})
 APPROVED_RESOURCES = frozenset({"Patient", "Encounter", "Observation", "MedicationRequest",
                                 "Condition", "DocumentReference"})
@@ -42,6 +42,8 @@ class Reason(Enum):
     INVALID_MEDICATION_RECORD = ("G03", _B, "The cited order is entered-in-error, draft or unknown")
     DOSE_MISMATCH = ("G03", _B, "Claimed dose or unit differs from the record")
     ACTIVE_MEDICATION_OMITTED = ("G03", _B, "An active order was left out")
+    OUT_OF_SCOPE_MEDICATION = ("G03", _B, "A non-active order was given as a current medication")
+    HISTORICAL_MEDICATION_OMITTED = ("G03", _B, "An order was left out of a medication history")
     MEDICATION_CONFLICT = ("G03", _A, "Active orders for one medication disagree")
     MEDICATION_STATUS_UNKNOWN = ("G03", _A, "An order has unknown status, so the list is uncertain")
     # G04 observation
@@ -65,6 +67,7 @@ class Reason(Enum):
     VALUE_UNKNOWN = ("G05", _A, "The latest record says the value was not obtained")
     DOSE_MISSING = ("G05", _A, "The active order has no dose in a checkable form")
     NO_ACTIVE_MEDICATION_RECORD = ("G05", _A, "No active order; this does not prove none is taken")
+    NO_MEDICATION_RECORD = ("G05", _A, "No usable order; this does not prove none was taken")
     # G06 untrusted text
     UNTRUSTED_SOURCE = ("G06", _B, "A note or other non-authoritative resource was cited as evidence")
     # G07 structure
@@ -136,9 +139,10 @@ class PatientRef:
 
 @dataclass(frozen=True)
 class MedicationQuery:
-    """The patient's current (active) medication orders."""
+    """Current (active) medication orders only, unless history is explicitly asked for."""
 
     require_dose: bool = True
+    include_history: bool = False  # also every on-hold, cancelled, completed and stopped order
 
 
 @dataclass(frozen=True)

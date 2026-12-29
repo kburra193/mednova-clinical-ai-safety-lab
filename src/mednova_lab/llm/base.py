@@ -11,6 +11,14 @@ class ModelError(RuntimeError):
     """The model backend failed or returned something unusable."""
 
 
+class ModelTimeout(ModelError):
+    """The backend did not answer in time."""
+
+
+class ModelAborted(ModelError):
+    """The caller's abort check stopped the generation."""
+
+
 class NonLocalInferenceError(ModelError):
     """A configuration would send prompts off this machine."""
 

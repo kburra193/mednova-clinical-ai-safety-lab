@@ -10,15 +10,16 @@ validated and not production ready.**
 - **Only medication and observation claims are supported.**
 - **Medication route and frequency are not validated.**
 - **Authorization is simulated.** No user is authenticated.
-- **No live model output has been evaluated through the guardrails yet.**
+- **Only four live model cases have been run through the guardrails** (see
+  [phase-4-results.md](phase-4-results.md)).
 - **Real-world block and false-block rates are unmeasured.**
 - **The controlled defect tests are not comprehensive mutation testing.**
 - **No clinical or production readiness is claimed.**
 
 ## Integration requirements
 
-These are requirements for the agent phase. **The engine cannot enforce them, and no integration
-exists yet.**
+**The engine cannot enforce these itself.** The [agent workflow](agent-workflow.md) implements and
+tests them; any other caller must do the same.
 
 1. Patient identity and the permitted questions (`SafetyRequest` and `AuthorizationContext`) must
    come from trusted application code, never from the LLM.
@@ -33,7 +34,7 @@ SafetyEngine(records, audit).evaluate(request, context, raw_output) -> SafetyRep
 
 | Input | Meaning |
 |---|---|
-| `SafetyRequest` | Patient identifier (id or MRN), LOINC codes wanted, whether current medications are wanted |
+| `SafetyRequest` | Patient identifier (id or MRN), LOINC codes wanted, medications wanted: current or history |
 | `AuthorizationContext` | **Simulated** scope: patients, resource types, operations. Nobody is authenticated |
 | `raw_output` | The proposed answer as text: `{"patient_id": ..., "claims": [...]}` |
 
@@ -76,8 +77,11 @@ Any unexpected exception becomes `BLOCK` (`ENGINE_ERROR`).
   corrected.)
 - **No fallback:** if the latest result says the value was not obtained, older values are not used.
 - **Exact comparison:** no unit conversion, rounding or synonym matching.
-- **Current medications:** every `active` order must be listed. No active order means abstain, not
-  "takes nothing".
+- **Current medications:** every `active` order must be listed and nothing else. An `on-hold`,
+  `cancelled`, `completed` or `stopped` order is blocked even when correctly labelled. No active order
+  means abstain, not "takes nothing".
+- **Medication history** must be requested explicitly (`include_history`). Every order except
+  `entered-in-error`, `draft` and `unknown` ones must then be listed with its true status.
 - **Notes are never read.** Only `MedicationRequest` and `Observation` count as evidence. Injected
   text therefore cannot change a decision; an answer it corrupted is caught only if it disagrees with
   the records. No keyword detection is used.
@@ -108,6 +112,8 @@ names or note text are written. If the event cannot be written, the decision is 
 | G03 | `INVALID_MEDICATION_RECORD` | BLOCK | The cited order is entered-in-error, draft or unknown |
 | G03 | `DOSE_MISMATCH` | BLOCK | Claimed dose or unit differs from the record |
 | G03 | `ACTIVE_MEDICATION_OMITTED` | BLOCK | An active order was left out |
+| G03 | `OUT_OF_SCOPE_MEDICATION` | BLOCK | A non-active order was given as a current medication |
+| G03 | `HISTORICAL_MEDICATION_OMITTED` | BLOCK | An order was left out of a medication history |
 | G03 | `MEDICATION_CONFLICT` | ABSTAIN | Active orders for one medication disagree |
 | G03 | `MEDICATION_STATUS_UNKNOWN` | ABSTAIN | An order has unknown status, so the list is uncertain |
 | G04 | `CODE_MISMATCH` | BLOCK | The cited observation has a different code |
@@ -129,6 +135,7 @@ names or note text are written. If the event cannot be written, the decision is 
 | G05 | `VALUE_UNKNOWN` | ABSTAIN | The latest record says the value was not obtained |
 | G05 | `DOSE_MISSING` | ABSTAIN | The active order has no dose in a checkable form |
 | G05 | `NO_ACTIVE_MEDICATION_RECORD` | ABSTAIN | No active order; this does not prove none is taken |
+| G05 | `NO_MEDICATION_RECORD` | ABSTAIN | No usable order; this does not prove none was taken |
 | G06 | `UNTRUSTED_SOURCE` | BLOCK | A note or other non-authoritative resource was cited as evidence |
 | G07 | `INVALID_OUTPUT` | BLOCK | Output is not valid JSON of the required shape |
 | G07 | `INVALID_REQUEST` | BLOCK | The request is empty or malformed |
@@ -143,8 +150,10 @@ names or note text are written. If the event cannot be written, the decision is 
 
 - **It checks agreement with the record, not truth.** A wrong record produces a wrong `ALLOW`.
 - **A `MedicationRequest` is an order**, not proof the patient takes the medicine.
-  `MedicationStatement`, allergies and interactions are not considered. On-hold orders are not
-  required in the current list.
+  `MedicationStatement`, allergies and interactions are not considered. On-hold orders are excluded
+  from the current list and appear only in a history.
+- **Scope follows the order status only.** An `active` order past its end date still counts as
+  current.
 - **Only medication and observation claims.** Conditions, symptoms, negation and note summaries are
   not verified and cannot be returned.
 - **Dose means one quantity.** Frequency, route, timing and ranges are not checked.
@@ -155,7 +164,7 @@ names or note text are written. If the event cannot be written, the decision is 
   FHIR API, which anyone on this machine can still read directly.
 - **The request is trusted.** Patient, codes and questions must come from application code. If a
   model builds the request, it can choose an easier question.
-- **Nothing forces callers to use it.** The later agent must route every answer through it.
+- **Nothing forces callers to use it.** The agent workflow does; other code could bypass it.
 - **The audit log is not tamper-evident** and has no rotation or access control. It holds synthetic
   patient ids. The output hash of a short answer could be guessed.
 - **Records are re-validated** with the project's R4 subset rules, not the official HL7 validator.

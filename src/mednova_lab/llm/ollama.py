@@ -9,8 +9,9 @@ Guards (application level; they do not change any Ollama setting):
 from __future__ import annotations
 
 import ipaddress
+import json
 import time
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 import httpx
@@ -19,8 +20,10 @@ from .base import (
     ChatModel,
     GenerationRequest,
     GenerationResult,
+    ModelAborted,
     ModelError,
     ModelInfo,
+    ModelTimeout,
     NonLocalInferenceError,
 )
 
@@ -56,11 +59,14 @@ class OllamaModel(ChatModel):
         keep_alive: str = "5m",
         transport: httpx.BaseTransport | None = None,
         think: bool | None = None,
+        should_abort: Callable[[], bool] | None = None,
     ) -> None:
         if _is_cloud_name(model):
             raise NonLocalInferenceError(f"Cloud model tag refused: {model!r}")
         self.model = model
         self.keep_alive = keep_alive
+        # Checked between streamed chunks; it cannot interrupt the initial model load.
+        self.should_abort = should_abort
         self.think = think  # None leaves the model's own default
         self._client = httpx.Client(
             base_url=require_loopback(base_url),
@@ -83,6 +89,8 @@ class OllamaModel(ChatModel):
     def _call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         try:
             response = self._client.request(method, path, **kwargs)
+        except httpx.TimeoutException as exc:
+            raise ModelTimeout(f"Ollama request {path} timed out") from exc
         except httpx.HTTPError as exc:
             raise ModelError(f"Ollama request {path} failed: {exc}") from exc
         if response.status_code != 200:
@@ -141,7 +149,10 @@ class OllamaModel(ChatModel):
             body["format"] = request.json_schema
 
         started = time.perf_counter()
-        data = self._call("POST", "/api/chat", json=body)
+        if self.should_abort is None:
+            data = self._call("POST", "/api/chat", json=body)
+        else:
+            data = self._stream_chat(body)
         latency = time.perf_counter() - started
 
         text = data.get("message", {}).get("content")
@@ -159,6 +170,30 @@ class OllamaModel(ChatModel):
             output_tokens_per_s=count / (duration_ns / 1e9) if count and duration_ns else None,
             truncated=data.get("done_reason") == "length",
         )
+
+    def _stream_chat(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Stream so that leaving the block closes the connection and stops generation."""
+        parts: list[str] = []
+        try:
+            with self._client.stream("POST", "/api/chat", json=body | {"stream": True}) as response:
+                if response.status_code != 200:
+                    raise ModelError(f"Ollama /api/chat returned HTTP {response.status_code}")
+                for line in response.iter_lines():
+                    if self.should_abort():
+                        raise ModelAborted("generation aborted by the caller's check")
+                    if not line:
+                        continue
+                    chunk = json.loads(line)
+                    if "error" in chunk:
+                        raise ModelError("Ollama reported an error during generation")
+                    parts.append(chunk.get("message", {}).get("content", ""))
+                    if chunk.get("done"):
+                        return chunk | {"message": {"content": "".join(parts)}}
+        except httpx.TimeoutException as exc:
+            raise ModelTimeout("Ollama request /api/chat timed out") from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ModelError(f"Ollama stream failed: {type(exc).__name__}") from exc
+        raise ModelError("Ollama stream ended before completion")
 
     def unload(self) -> None:
         self._call("POST", "/api/generate", json={"model": self.model, "keep_alive": 0})

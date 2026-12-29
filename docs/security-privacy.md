@@ -28,6 +28,13 @@
 - The mock FHIR API has no authentication. It binds to 127.0.0.1 only, refuses other Host headers,
   has only GET routes and opens its database read-only. Any local process or user can read it.
 
+## Agent workflow
+
+- Prompts contain synthetic record lines and, by default, note text. They go to Ollama on
+  `127.0.0.1` only. Checkpoints hold the model's output, not the prompt.
+- LangSmith tracing is forced off. See [agent-workflow.md](agent-workflow.md).
+- Approval is simulated; local database and log files are not encrypted or tamper-evident.
+
 ## Threats to cover in later phases
 
 Instructions injected through record text, patient mix-ups, invented values, unsafe writes,
